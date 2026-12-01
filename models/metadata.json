@@ -1,0 +1,58 @@
+{
+  "model_name": "Hist Gradient Boosting",
+  "features": [
+    "cycle",
+    "setting_1",
+    "setting_2",
+    "setting_3",
+    "sensor_1",
+    "sensor_2",
+    "sensor_3",
+    "sensor_4",
+    "sensor_5",
+    "sensor_6",
+    "sensor_7",
+    "sensor_8",
+    "sensor_9",
+    "sensor_10",
+    "sensor_11",
+    "sensor_12",
+    "sensor_13",
+    "sensor_14",
+    "sensor_15",
+    "sensor_16",
+    "sensor_17",
+    "sensor_18",
+    "sensor_19",
+    "sensor_20",
+    "sensor_21"
+  ],
+  "rul_cap": 125,
+  "random_state": 42,
+  "validation_metrics": [
+    {
+      "Model": "Hist Gradient Boosting",
+      "MAE": 2.309671633203034,
+      "RMSE": 2.896706137274388,
+      "R2": 0.0
+    },
+    {
+      "Model": "Random Forest",
+      "MAE": 3.4288772778808485,
+      "RMSE": 3.87672111839674,
+      "R2": 0.0
+    },
+    {
+      "Model": "Linear Regression",
+      "MAE": 13.66032342402625,
+      "RMSE": 16.229553153667247,
+      "R2": 0.0
+    }
+  ],
+  "official_test_metrics": {
+    "MAE": 13.015932093124237,
+    "RMSE": 17.524146015525023,
+    "R2": 0.8087664806882002
+  },
+  "test_protocol": "One final observed cycle per test engine; RUL labels from RUL_FD001.txt; target clipped at 125 cycles."
+}
