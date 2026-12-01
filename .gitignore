@@ -1,9 +1,32 @@
+# Virtual environments
 venv/
 .venv/
+env/
+.env/
+ENV/
+
+# Python caches & build artifacts
 __pycache__/
-*.pyc
-.DS_Store
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Credentials, environment variables, and secrets
+.env
+.env.*
 .streamlit/secrets.toml
-data/raw/*
-!data/raw/.gitkeep
-models/*.joblib
+*.pem
+*.key
+secrets.*
+
+# OS and IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Note: Trained model (models/engineguard_model.joblib) and NASA C-MAPSS FD001
+# dataset files (data/raw/*.txt) are intentionally tracked for deployment.

@@ -195,25 +195,29 @@ SENSOR_DESCRIPTIONS = {
 # ---------------------------------------------------------
 # Cached Data & Model Loaders
 # ---------------------------------------------------------
-@st.cache_resource
+@st.cache_resource(show_spinner=False)
 def get_cached_model():
     return load_model()
 
-@st.cache_data
+@st.cache_data(show_spinner=False)
 def get_cached_metadata():
     return load_metadata()
 
-@st.cache_data
+@st.cache_data(max_entries=1, show_spinner=False)
 def get_cached_test_data():
     test = load_test()
     rul = load_test_rul()
     last = get_test_last_cycles(test, rul)
     return test, last
 
-@st.cache_data
+@st.cache_data(max_entries=1, show_spinner=False)
 def get_cached_train_data():
     train = load_train()
     return add_train_rul(train)
+
+@st.cache_data(max_entries=2, show_spinner=False)
+def get_cached_csv(file_path: str) -> pd.DataFrame:
+    return pd.read_csv(file_path)
 
 # ---------------------------------------------------------
 # Safety Checks for Artifact Existence
@@ -221,12 +225,17 @@ def get_cached_train_data():
 try:
     model = get_cached_model()
     metadata = get_cached_metadata()
+except FileNotFoundError as e:
+    st.error(
+        f"### Model Artifacts Missing\n`{e}`\n\n"
+        "**Resolution Steps:**\n"
+        "1. Ensure `models/engineguard_model.joblib` and `models/metadata.json` are present.\n"
+        "2. If running locally without trained artifacts, run: `python -m src.train`\n"
+        "3. Restart the Streamlit application."
+    )
+    st.stop()
 except Exception as e:
-    st.error(f"### Backend Setup Required\nCould not load model artifacts: `{e}`\n\n"
-             "**Resolution Steps:**\n"
-             "1. Ensure NASA C-MAPSS FD001 files exist in `EngineGuard-AI/data/raw/`.\n"
-             "2. Run the training pipeline: `python -m src.train`\n"
-             "3. Restart the Streamlit application.")
+    st.error(f"### Startup Error\nFailed to initialize model artifacts: `{e}`")
     st.stop()
 
 # Helper for Plotly Charts
@@ -501,7 +510,7 @@ elif page == "RUL Prediction":
                 margin=dict(l=25, r=25, t=40, b=10),
                 paper_bgcolor="rgba(0,0,0,0)"
             )
-            st.plotly_chart(gauge_fig, use_container_width=True)
+            st.plotly_chart(gauge_fig, width="stretch")
             st.caption("White indicator needle marks the official benchmark ground truth.")
 
         with col_rec:
@@ -528,7 +537,7 @@ elif page == "RUL Prediction":
                 val = selected_row[feat]
                 desc = SENSOR_DESCRIPTIONS.get(feat, "Operational Setting")
                 feature_display.append({"Feature": feat, "Value": round(val, 4), "Description": desc})
-            st.dataframe(pd.DataFrame(feature_display), use_container_width=True)
+            st.dataframe(pd.DataFrame(feature_display), width="stretch")
 
     # -----------------------------------------------------
     # MODE 2: CUSTOM CSV PREDICTION
@@ -606,10 +615,10 @@ elif page == "RUL Prediction":
                     labels={"predicted_RUL": "Predicted RUL (cycles)", "count": "Engine Count"}
                 )
                 apply_dark_theme(hist_fig, height=300)
-                st.plotly_chart(hist_fig, use_container_width=True)
+                st.plotly_chart(hist_fig, width="stretch")
 
                 st.markdown("### Prediction Results Table")
-                st.dataframe(result_df, use_container_width=True)
+                st.dataframe(result_df, width="stretch")
 
                 # Download Results Button
                 csv_buffer = io.StringIO()
@@ -641,10 +650,20 @@ elif page == "Sensor Explorer":
 
     data_source_opt = st.radio("Select Trajectory Dataset", ["Training Trajectories (Run to Failure)", "Test Trajectories (Truncated)"], horizontal=True)
 
-    if "Training" in data_source_opt:
-        df_traj = get_cached_train_data()
-    else:
-        df_traj, _ = get_cached_test_data()
+    try:
+        if "Training" in data_source_opt:
+            df_traj = get_cached_train_data()
+        else:
+            df_traj, _ = get_cached_test_data()
+    except FileNotFoundError as exc:
+        st.error(
+            f"### Dataset File Missing\n`{exc}`\n\n"
+            "Ensure `train_FD001.txt`, `test_FD001.txt`, and `RUL_FD001.txt` are present in `data/raw/`."
+        )
+        st.stop()
+    except Exception as exc:
+        st.error(f"Failed to load sensor trajectory dataset: `{exc}`")
+        st.stop()
 
     col1, col2, col3 = st.columns([1, 1, 2])
     with col1:
@@ -673,7 +692,7 @@ elif page == "Sensor Explorer":
     )
     trend_fig.update_traces(line_color="#38bdf8", marker=dict(size=4, color="#0284c7"))
     apply_dark_theme(trend_fig, height=360)
-    st.plotly_chart(trend_fig, use_container_width=True)
+    st.plotly_chart(trend_fig, width="stretch")
 
     # Multi-sensor normalized view
     st.markdown("### Multi-Sensor Normalized Correlation View")
@@ -699,10 +718,10 @@ elif page == "Sensor Explorer":
             labels={"cycle": "Operating Cycle", "value": "Normalized Value (0 to 1)", "variable": "Sensor"}
         )
         apply_dark_theme(multi_fig, height=360)
-        st.plotly_chart(multi_fig, use_container_width=True)
+        st.plotly_chart(multi_fig, width="stretch")
 
     with st.expander("📄 Cycle-Wise Sensor Readings Table", expanded=False):
-        st.dataframe(engine_data[["cycle"] + [f"setting_{i}" for i in range(1, 4)] + sensor_list], use_container_width=True)
+        st.dataframe(engine_data[["cycle"] + [f"setting_{i}" for i in range(1, 4)] + sensor_list], width="stretch")
 
 
 # =========================================================
@@ -737,50 +756,58 @@ elif page == "Model Performance":
         st.markdown("### Model Comparison Table")
         val_path = ROOT / "outputs" / "reports" / "validation_model_comparison.csv"
         if val_path.exists():
-            val_df = pd.read_csv(val_path)
-            st.dataframe(val_df, use_container_width=True)
+            try:
+                val_df = get_cached_csv(str(val_path))
+                st.dataframe(val_df, width="stretch")
 
-            bar_fig = px.bar(
-                val_df,
-                x="Model",
-                y="RMSE",
-                color="Model",
-                color_discrete_sequence=["#38bdf8", "#818cf8", "#94a3b8"],
-                title="Validation RMSE Comparison (Lower is Better)",
-                labels={"RMSE": "Validation RMSE (cycles)"}
-            )
-            apply_dark_theme(bar_fig, height=320)
-            bar_fig.update_layout(showlegend=False)
-            st.plotly_chart(bar_fig, use_container_width=True)
+                bar_fig = px.bar(
+                    val_df,
+                    x="Model",
+                    y="RMSE",
+                    color="Model",
+                    color_discrete_sequence=["#38bdf8", "#818cf8", "#94a3b8"],
+                    title="Validation RMSE Comparison (Lower is Better)",
+                    labels={"RMSE": "Validation RMSE (cycles)"}
+                )
+                apply_dark_theme(bar_fig, height=320)
+                bar_fig.update_layout(showlegend=False)
+                st.plotly_chart(bar_fig, width="stretch")
+            except Exception as exc:
+                st.error(f"Could not read validation comparison report: `{exc}`")
         else:
-            st.info("Validation comparison report not found.")
+            st.info("Validation comparison report not found. Run `python -m src.train` to generate it.")
 
+    pred_df = None
+    pred_path = ROOT / "outputs" / "reports" / "official_test_predictions.csv"
     with col_scat:
         st.markdown("### Actual vs Predicted RUL (100 Test Engines)")
-        pred_path = ROOT / "outputs" / "reports" / "official_test_predictions.csv"
         if pred_path.exists():
-            pred_df = pd.read_csv(pred_path)
-            scat_fig = px.scatter(
-                pred_df,
-                x="actual_RUL",
-                y="predicted_RUL",
-                hover_data=["unit_id", "absolute_error"],
-                title="Actual RUL vs Predicted RUL (100 Test Engines)",
-                labels={"actual_RUL": "Benchmark Actual RUL (cycles)", "predicted_RUL": "Predicted RUL (cycles)"}
-            )
-            scat_fig.add_shape(
-                type="line",
-                x0=0, y0=0, x1=RUL_CAP, y1=RUL_CAP,
-                line=dict(color="#38bdf8", width=2, dash="dash")
-            )
-            scat_fig.update_traces(marker=dict(size=8, color="#f59e0b", opacity=0.85))
-            apply_dark_theme(scat_fig, height=320)
-            st.plotly_chart(scat_fig, use_container_width=True)
-            st.caption("Dashed cyan diagonal represents ideal 1:1 prediction fidelity.")
+            try:
+                pred_df = get_cached_csv(str(pred_path)).copy()
+                scat_fig = px.scatter(
+                    pred_df,
+                    x="actual_RUL",
+                    y="predicted_RUL",
+                    hover_data=["unit_id", "absolute_error"],
+                    title="Actual RUL vs Predicted RUL (100 Test Engines)",
+                    labels={"actual_RUL": "Benchmark Actual RUL (cycles)", "predicted_RUL": "Predicted RUL (cycles)"}
+                )
+                scat_fig.add_shape(
+                    type="line",
+                    x0=0, y0=0, x1=RUL_CAP, y1=RUL_CAP,
+                    line=dict(color="#38bdf8", width=2, dash="dash")
+                )
+                scat_fig.update_traces(marker=dict(size=8, color="#f59e0b", opacity=0.85))
+                apply_dark_theme(scat_fig, height=320)
+                st.plotly_chart(scat_fig, width="stretch")
+                st.caption("Dashed cyan diagonal represents ideal 1:1 prediction fidelity.")
+            except Exception as exc:
+                st.error(f"Could not read test predictions report: `{exc}`")
+                pred_df = None
         else:
-            st.info("Official test predictions report not found.")
+            st.info("Official test predictions report not found. Run `python -m src.train` to generate it.")
 
-    if pred_path.exists():
+    if pred_df is not None:
         st.markdown("### Residual Error Distribution")
         pred_df["residual"] = pred_df["actual_RUL"] - pred_df["predicted_RUL"]
         err_fig = px.histogram(
@@ -792,10 +819,10 @@ elif page == "Model Performance":
             color_discrete_sequence=["#38bdf8"]
         )
         apply_dark_theme(err_fig, height=280)
-        st.plotly_chart(err_fig, use_container_width=True)
+        st.plotly_chart(err_fig, width="stretch")
 
         with st.expander("📋 Prediction Results Table (All 100 Official Test Engines)", expanded=False):
-            st.dataframe(pred_df, use_container_width=True)
+            st.dataframe(pred_df, width="stretch")
 
 
 # =========================================================

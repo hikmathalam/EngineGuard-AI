@@ -207,7 +207,10 @@ def process_csv_and_predict(model, csv_source: Any) -> Tuple[pd.DataFrame, Dict[
 
     has_unit_id = "unit_id" in df.columns
     if has_unit_id:
-        df["unit_id"] = pd.to_numeric(df["unit_id"], errors="coerce").fillna(1).astype(int)
+        unit_numeric = pd.to_numeric(df["unit_id"], errors="coerce")
+        if unit_numeric.isna().any():
+            raise ValueError("Column 'unit_id' contains invalid or missing numeric engine IDs.")
+        df["unit_id"] = unit_numeric.astype(int)
         # Select latest observed cycle per engine
         eval_rows = (
             df.sort_values(["unit_id", "cycle"])
